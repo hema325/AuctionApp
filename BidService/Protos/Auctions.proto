@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package Auctions;
+option csharp_namespace="BidService.GrpcAuctionService";
+
+message GrpcGetAuctionRequest {
+	string Id = 1;
+}
+
+message GrpcGetAuctionResponse {
+	string Id = 1;
+	string Seller = 2;
+	string AuctionEnd = 3;
+	int32 ReservePrice = 4;
+}
+
+service GrpcAuctionServices {
+	rpc GetAuction(GrpcGetAuctionRequest) returns (GrpcGetAuctionResponse);
+}
+

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SignalR Test</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/9.0.6/signalr.min.js"></script>
+</head>
+<body>
+
+<h2>SignalR Notification Test</h2>
+
+<ul id="messages"></ul>
+
+<script>
+
+const connection = new signalR.HubConnectionBuilder()
+    .withUrl("https://localhost:5080/hubs/notification")
+    .withAutomaticReconnect()
+    .build();
+
+// receive message from server
+connection.on("BidPlaced", function (message) {
+
+    console.log(message);
+    const li = document.createElement("li");
+    li.textContent = JSON.stringify(message);
+    document.getElementById("messages").appendChild(li);
+
+});
+
+// start connection
+connection.start()
+    .then(() => console.log("Connected to SignalR"))
+    .catch(err => console.error(err));
+
+</script>
+
+</body>
+</html>

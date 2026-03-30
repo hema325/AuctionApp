@@ -1,0 +1,174 @@
+
+services:
+  postgres:
+    image: postgres
+    # ports:
+    # - 5432:5432
+    environment:
+    - POSTGRES_USER=postgres
+    - POSTGRES_PASSWORD=postgres
+    - POSTGRES_DB=Auction
+    volumes:
+    - pgdata:/var/lib/postgresql
+    networks:
+    - appnet
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  mongo:
+    image: mongo
+    # ports:
+    # - 27017:27017
+    environment:
+    - MONGO_INITDB_ROOT_USERNAME=mongo
+    - MONGO_INITDB_ROOT_PASSWORD=mongo
+    - MONGO_INITDB_DATABASE=Search
+    volumes:
+    - mongodata:/data/db
+    - mongoconfig:/data/configdb
+    networks:
+    - appnet
+    healthcheck:
+      test: echo 'db.runCommand({serverStatus:1}).ok' | mongosh admin -u $$MONGO_INITDB_ROOT_USERNAME -p $$MONGO_INITDB_ROOT_PASSWORD --quiet | grep 1
+      interval: 5s
+      timeout: 5s
+      retries: 3
+  rabbitmq:
+   image: rabbitmq:4-management
+  #  ports: 
+  #  - 15672:15672
+  #  - 5672:5672 
+   environment:
+   - RABBITMQ_DEFAULT_USER=guest
+   - RABBITMQ_DEFAULT_PASS=guest
+   volumes:
+   - rabbitdata:/var/lib/rabbitmq
+   networks:
+    - appnet
+   healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+  auction:
+    image: hemamoawad/auction
+    build:
+      context: .
+      dockerfile: AuctionApp/Dockerfile
+    # ports:
+    # - 5050:8080
+    # - 5051:8081
+    environment:
+    - ASPNETCORE_ENVIRONMENT=Production
+    - ConnectionStrings__Sql=server=postgres:5432;database=Auction;user id=postgres;password=postgres;
+    - Rabbitmq__Host=rabbitmq
+    - Kestrel__Endpoints__WebApi__Url=http://+:8080
+    - Kestrel__Endpoints__Grpc__Url=http://+:8081
+    depends_on:
+     postgres:
+        condition: service_healthy
+     rabbitmq:
+        condition: service_healthy
+    networks:
+    - appnet
+  search:
+    image: hemamoawad/search
+    build:
+      context: .
+      dockerfile: SearchService/Dockerfile
+    # ports:
+    # - 5060:8080
+    environment:
+    - ASPNETCORE_ENVIRONMENT=Production
+    - ASPNETCORE_URLS=http://+:8080
+    - ConnectionStrings__Mongo=mongodb://mongo:mongo@mongo:27017
+    - Rabbitmq__Host=rabbitmq
+    - AuctionServiceUrl=http://auction:8080/
+    depends_on:
+     mongo:
+      condition: service_healthy
+     rabbitmq:
+       condition: service_healthy
+    networks:
+    - appnet
+  identity:
+    image: hemamoawad/identity
+    build:
+      context: .
+      dockerfile: IdentityService/Dockerfile
+    # ports: 
+    # - 5070:8080
+    environment:
+    - ASPNETCORE_ENVIRONMENT=Production
+    - ASPNETCORE_URLS=http://+:8080
+    - ConnectionStrings__Sql=server=postgres:5432; database=Identity;user id=postgres;password=postgres;
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+    - appnet
+  bid:
+    image: hemamoawad/bid
+    build:
+      context: .
+      dockerfile: BidService/Dockerfile
+    # ports:
+    # - 5090:8080
+    environment:
+    - ASPNETCORE_ENVIRONMENT=Production
+    - ASPNETCORE_URLS=http://+:8080
+    - ConnectionStrings__Mongo=mongodb://mongo:mongo@mongo:27017
+    - Rabbitmq__Host=rabbitmq
+    - GrpServices__AuctionService=http://auction:8081
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+    - appnet
+  notifications:
+    image: hemamoawad/notifications
+    build:
+      context: .
+      dockerfile: NotificationService/Dockerfile
+    # ports:
+    # - 6000:8080
+    environment:
+    - ASPNETCORE_ENVIRONMENT=Docker
+    - ASPNETCORE_URLS=http://+:8080
+    # - Rabbitmq__Host=rabbitmq
+    networks:
+    - appnet
+  gateway:
+    image: hemamoawad/gateway
+    build:
+      context: .
+      dockerfile: GatewayService/Dockerfile
+    ports:
+    - 80:8080
+    environment:
+    - ASPNETCORE_ENVIRONMENT=Production
+    - ASPNETCORE_URLS=https://+:8080
+    - ReverseProxy__Clusters__Auctions__Destinations__FirstApi__Address=http://auction:8080
+    - ReverseProxy__Clusters__Search__Destinations__FirstApi__Address=http://search:8080
+    - ReverseProxy__Clusters__Identity__Destinations__FirstApi__Address=http://identity:8080
+    - ReverseProxy__Clusters__Bids__Destinations__FirstApi__Address=http://bid:8080
+    - ReverseProxy__Clusters__Notifications__Destinations__FirstApi__Address=http://notifications:8080
+    - ASPNETCORE_Kestrel__Certificates__Default__Path=./ssl/cert.pem
+    - ASPNETCORE_Kestrel__Certificates__Default__KeyPath=./ssl/key.pem
+    networks:
+    - appnet
+
+volumes:
+  pgdata:
+  mongodata:
+  mongoconfig:
+  rabbitdata:
+
+networks:
+  appnet:
+
+
